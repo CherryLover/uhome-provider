@@ -163,4 +163,24 @@ class DatabaseManager(context: Context) {
     cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.COL_USER_PWD)),
     cursor.getInt(cursor.getColumnIndexOrThrow(DatabaseHelper.COL_USER_CURRENT)),
   )
+
+  fun deleteAllUser() {
+    database?.delete(DatabaseHelper.TABLE_USER, null, null)
+  }
+
+  fun deleteAllAp() {
+    database?.delete(DatabaseHelper.TABLE_AP, null, null)
+  }
+
+  fun addAllUser(userList: List<UserDo>) {
+    userList.forEach {
+      addUser(it)
+    }
+  }
+
+  fun addAllAp(apList: List<ApDo>) {
+    apList.forEach {
+      addAp(it)
+    }
+  }
 }

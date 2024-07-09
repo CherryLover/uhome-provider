@@ -1,20 +1,29 @@
 package com.utec.utec.pro.ui
 
 import android.app.Application
+import android.content.ContentValues
+import android.content.Context
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import android.util.Log
+import androidx.annotation.RequiresApi
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.google.gson.Gson
 import com.utec.utec.pro.arch.UiState
 import com.utec.utec.pro.db.DatabaseManager
 import com.utec.utec.pro.db.bean.ApDo
 import com.utec.utec.pro.db.bean.UserDo
+import com.utec.utec.pro.tool.FileUtil
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
 
 /**
  * @description
@@ -39,6 +48,9 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
 
   private val _userState = MutableStateFlow(UiState(isLoading = true, emptyList<UserDo>()))
   val userState: StateFlow<UiState<List<UserDo>>> = _userState.asStateFlow()
+
+  private val _exportState = MutableStateFlow(UiState(isLoading = false, 0))
+  val exportState: StateFlow<UiState<Int>> = _exportState.asStateFlow()
 
   fun fetchData() {
     fetchAllUser()
@@ -156,4 +168,59 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
       }
     }
   }
+
+  fun exportConfig() {
+    viewModelScope.launch {
+      val configMap = mutableMapOf<String, Any>()
+      configMap.put("user", db.getAllUser())
+      configMap.put("ap", db.getAllAp())
+      val jsonString = Gson().toJson(configMap)
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        FileUtil.writeJsonToDownload(app.applicationContext, "uhome_runtime.json", jsonString)
+        _exportState.value = UiState(isLoading = false, 1)
+        delay(2000)
+        _exportState.value = UiState(isLoading = false, 0)
+      }
+    }
+  }
+
+  fun importConfig(uri: Uri) {
+    val jsonString = FileUtil.readTextByUri(app.applicationContext, uri)
+    Log.d(TAG, "read json result $jsonString");
+    if (jsonString.isEmpty()) {
+      return
+    }
+    val configMap = Gson().fromJson(jsonString, Map::class.java)
+    val userListOrigin = configMap["user"] as? List<Map<String, Any>> ?:return
+    val apListOrigin = configMap["ap"] as? List<Map<String, Any>> ?:return
+    val userList = userListOrigin.map {
+      UserDo(
+        name = it["name"] as String,
+        pwd = it["pwd"] as String,
+        current = (it["current"] as Double).toInt()
+      )
+    }
+    val apList = apListOrigin.map {
+      ApDo(
+        ssid = it["ssid"] as String,
+        pwd = it["pwd"] as String,
+        current = (it["current"] as Double).toInt()
+      )
+    }
+    viewModelScope.launch {
+      try {
+        db.deleteAllUser()
+        db.deleteAllAp()
+        db.addAllUser(userList)
+        db.addAllAp(apList)
+        fetchAllUser()
+        fetchAllAp()
+      } catch (e: Exception) {
+        e.printStackTrace()
+        _userState.value = UiState(isLoading = false, data = _userState.value.data)
+        _apState.value = UiState(isLoading = false, data = _apState.value.data)
+      }
+    }
+  }
+
 }
