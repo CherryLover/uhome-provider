@@ -1,14 +1,9 @@
 package com.utec.utec.pro.ui
 
 import android.app.Application
-import android.content.ContentValues
-import android.content.Context
 import android.net.Uri
 import android.os.Build
-import android.os.Environment
-import android.provider.MediaStore
 import android.util.Log
-import androidx.annotation.RequiresApi
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.gson.Gson
@@ -22,7 +17,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import java.util.TimeZone
 
 
 /**
@@ -53,6 +48,8 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
   val exportState: StateFlow<UiState<Int>> = _exportState.asStateFlow()
 
   fun fetchData() {
+    Log.d(TAG, "timezone ${TimeZone.getDefault().id}")
+
     fetchAllUser()
     fetchAllAp()
   }
