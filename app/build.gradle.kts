@@ -1,6 +1,39 @@
+import com.android.build.gradle.internal.api.ApkVariantOutputImpl
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.jetbrains.kotlin.android)
+}
+
+fun String.runCommand(): String {
+  val process = Runtime.getRuntime().exec(this)
+  val bufferedReader = process.inputStream.bufferedReader()
+  return try {
+    val result = bufferedReader.readLine()
+    println("cmd($this) -> $result")
+    result
+  } catch (e: Exception) {
+    e.printStackTrace()
+    ""
+  }
+}
+
+fun currentBranch(): String {
+  return "git rev-parse --abbrev-ref HEAD".runCommand()
+}
+
+fun currentCommitHash(): String {
+  return "git rev-parse HEAD".runCommand().substring(0, 7)
+}
+
+fun dateTime(): String {
+  val current = LocalDateTime.now()
+  val formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH:mm:ss")
+  val formatted = current.format(formatter)
+  println("Current Date and Time is: $formatted")
+  return formatted
 }
 
 android {
@@ -52,6 +85,15 @@ android {
   packaging {
     resources {
       excludes += "/META-INF/{AL2.0,LGPL2.1}"
+    }
+  }
+
+  applicationVariants.all {
+    this.outputs.map {
+      it as ApkVariantOutputImpl
+    }.all {
+      it.outputFileName = "up-${it.baseName}-${defaultConfig.versionCode}-${defaultConfig.versionName}-${currentBranch()}-${currentCommitHash()}-${dateTime()}.apk"
+      false
     }
   }
 }
