@@ -19,11 +19,11 @@ class DatabaseHelper(context: Context?) : SQLiteOpenHelper(context, DATABASE_NAM
       COL_USER_CURRENT + " INTEGER);"
 
     val createTableKv = "CREATE TABLE " + TABLE_KV + " (" +
-      COL_KEY + " TEXT PRIMARY KEY, " +
-      COL_VALUE + " TEXT," +
-      COL_TYPE + " TEXT," +
-      COL_DESC + " TEXT," +
-      COL_ENABLE + " INTEGER);"
+      COL_KV_KEY + " TEXT PRIMARY KEY, " +
+      COL_KV_VALUE + " TEXT," +
+      COL_KV_TYPE + " TEXT," +
+      COL_KV_DESC + " TEXT," +
+      COL_KV_ENABLE + " INTEGER);"
 
     db.execSQL(createTableAp)
     db.execSQL(createTableUser)
@@ -53,11 +53,11 @@ class DatabaseHelper(context: Context?) : SQLiteOpenHelper(context, DATABASE_NAM
     const val COL_USER_CURRENT: String = "current"
 
     const val TABLE_KV: String = "kv"
-    const val COL_KEY: String = "key"
-    const val COL_VALUE: String = "value"
-    const val COL_TYPE: String = "type"
-    const val COL_DESC: String = "description"
-    const val COL_ENABLE: String = "enable"
+    const val COL_KV_KEY: String = "key"
+    const val COL_KV_VALUE: String = "value"
+    const val COL_KV_TYPE: String = "type"
+    const val COL_KV_DESC: String = "description"
+    const val COL_KV_ENABLE: String = "enable"
 
     const val KV_TYPE_CHECK = "Check"
     const val KV_TYPE_RADIO = "Radio"
