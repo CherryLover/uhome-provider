@@ -18,8 +18,16 @@ class DatabaseHelper(context: Context?) : SQLiteOpenHelper(context, DATABASE_NAM
       COL_USER_PWD + " TEXT, " +
       COL_USER_CURRENT + " INTEGER);"
 
+    val createTableKv = "CREATE TABLE " + TABLE_KV + " (" +
+      COL_KEY + " TEXT PRIMARY KEY, " +
+      COL_VALUE + " TEXT," +
+      COL_TYPE + " TEXT," +
+      COL_DESC + " TEXT," +
+      COL_ENABLE + " INTEGER);"
+
     db.execSQL(createTableAp)
     db.execSQL(createTableUser)
+    db.execSQL(createTableKv)
   }
 
   override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -30,7 +38,7 @@ class DatabaseHelper(context: Context?) : SQLiteOpenHelper(context, DATABASE_NAM
 
   companion object {
     private const val DATABASE_NAME = "config.db"
-    private const val DATABASE_VERSION = 1
+    private const val DATABASE_VERSION = 2
 
     const val TABLE_AP: String = "ap"
     const val COL_AP_ID: String = "id"
@@ -43,5 +51,17 @@ class DatabaseHelper(context: Context?) : SQLiteOpenHelper(context, DATABASE_NAM
     const val COL_USER_NAME: String = "name"
     const val COL_USER_PWD: String = "pwd"
     const val COL_USER_CURRENT: String = "current"
+
+    const val TABLE_KV: String = "kv"
+    const val COL_KEY: String = "key"
+    const val COL_VALUE: String = "value"
+    const val COL_TYPE: String = "type"
+    const val COL_DESC: String = "description"
+    const val COL_ENABLE: String = "enable"
+
+    const val KV_TYPE_CHECK = "Check"
+    const val KV_TYPE_RADIO = "Radio"
+    const val KV_TYPE_INT = "Int"
+    const val KV_TYPE_STRING = "String"
   }
 }

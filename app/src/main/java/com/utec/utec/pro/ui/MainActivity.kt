@@ -24,8 +24,10 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.utec.utec.pro.db.bean.ApDo
+import com.utec.utec.pro.ui.composable.KvPage
 import com.utec.utec.pro.ui.composable.UserApList
 import com.utec.utec.pro.ui.screen.ApScreen
+import com.utec.utec.pro.ui.screen.KvScreen
 import com.utec.utec.pro.ui.screen.MainScreen
 import com.utec.utec.pro.ui.screen.UserScreen
 import com.utec.utec.pro.ui.theme.UhomeProviderTheme
@@ -106,6 +108,9 @@ fun ComposeNavigation(viewModel: MainViewModel, openFilePicker: () -> Unit) {
     }
     composable("apScreen") {
       ApScreen(viewModel, navController)
+    }
+    composable("kvScreen") {
+      KvScreen(viewModel, navController)
     }
   }
 }

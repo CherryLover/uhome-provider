@@ -10,13 +10,16 @@ import com.google.gson.Gson
 import com.utec.utec.pro.arch.UiState
 import com.utec.utec.pro.db.DatabaseManager
 import com.utec.utec.pro.db.bean.ApDo
+import com.utec.utec.pro.db.bean.KvDo
 import com.utec.utec.pro.db.bean.UserDo
 import com.utec.utec.pro.tool.FileUtil
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.TimeZone
 
 
@@ -47,11 +50,15 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
   private val _exportState = MutableStateFlow(UiState(isLoading = false, 0))
   val exportState: StateFlow<UiState<Int>> = _exportState.asStateFlow()
 
+  private val _kvListState = MutableStateFlow(UiState(isLoading = true, emptyList<KvDo>()))
+  val kvListState: StateFlow<UiState<List<KvDo>>> = _kvListState.asStateFlow()
+
   fun fetchData() {
     Log.d(TAG, "timezone ${TimeZone.getDefault().id}")
 
     fetchAllUser()
     fetchAllAp()
+//    fetchAllKv()
   }
 
   private fun fetchAllUser() {
@@ -72,6 +79,17 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
         _apState.value = UiState(isLoading = false, data = allAp)
       } catch (e: Exception) {
         _apState.value = UiState(isLoading = false, data = emptyList())
+      }
+    }
+  }
+
+  fun fetchAllKv() {
+    viewModelScope.launch {
+      try {
+        val allKv = db.listKv()
+        _kvListState.value = UiState(isLoading = false, data = allKv)
+      } catch (e: Exception) {
+        _kvListState.value = UiState(isLoading = false, data = emptyList())
       }
     }
   }
@@ -219,5 +237,49 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
       }
     }
   }
+
+  fun addKv(it: KvDo) {
+    viewModelScope.launch {
+      try {
+        db.addKv(it)
+      } catch (e: Exception) {
+        e.printStackTrace()
+      }
+    }
+  }
+
+  fun listKv() {
+    viewModelScope.launch {
+      try {
+        val kvList = db.listKv()
+        kvList.forEach {
+          Log.d(TAG, "key: ${it.key}, value: ${it.value}, type: ${it.type}")
+        }
+      } catch (e: Exception) {
+        e.printStackTrace()
+      }
+    }
+  }
+
+  fun deleteKv(key: String) {
+    viewModelScope.launch {
+      try {
+        db.deleteKv(key)
+      } catch (e: Exception) {
+        e.printStackTrace()
+      }
+    }
+  }
+
+  fun updateKv(kv: KvDo) {
+    viewModelScope.launch {
+      try {
+        db.updateKv(kv)
+      } catch (e: Exception) {
+        e.printStackTrace()
+      }
+    }
+  }
+
 
 }

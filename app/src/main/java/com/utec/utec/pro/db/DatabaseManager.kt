@@ -6,6 +6,7 @@ import android.database.Cursor
 import android.database.SQLException
 import android.database.sqlite.SQLiteDatabase
 import com.utec.utec.pro.db.bean.ApDo
+import com.utec.utec.pro.db.bean.KvDo
 import com.utec.utec.pro.db.bean.UserDo
 
 class DatabaseManager(context: Context) {
@@ -181,6 +182,74 @@ class DatabaseManager(context: Context) {
   fun addAllAp(apList: List<ApDo>) {
     apList.forEach {
       addAp(it)
+    }
+  }
+
+  fun listKv(): MutableList<KvDo> {
+    val cursor = database?.query(DatabaseHelper.TABLE_KV, null, null, null, null, null, null)
+    val result = mutableListOf<KvDo>()
+    cursor?.let {
+      while (it.moveToNext()) {
+        val key = it.getString(it.getColumnIndexOrThrow(DatabaseHelper.COL_KEY))
+        val value = it.getString(it.getColumnIndexOrThrow(DatabaseHelper.COL_VALUE))
+        val type = it.getString(it.getColumnIndexOrThrow(DatabaseHelper.COL_TYPE))
+        val desc = it.getString(it.getColumnIndexOrThrow(DatabaseHelper.COL_DESC))
+        val enable = it.getInt(it.getColumnIndexOrThrow(DatabaseHelper.COL_ENABLE)) == 1
+        result.add(KvDo(key, value, type, desc, enable))
+      }
+      it.close()
+    }
+    return result
+  }
+
+  fun addKv(kv: KvDo): Long {
+    val values = ContentValues()
+    values.put(DatabaseHelper.COL_KEY, kv.key)
+    values.put(DatabaseHelper.COL_VALUE, kv.value)
+    values.put(DatabaseHelper.COL_TYPE, kv.type)
+    values.put(DatabaseHelper.COL_DESC, kv.desc)
+    values.put(DatabaseHelper.COL_ENABLE, if (kv.enable) 1 else 0)
+    return database?.insert(DatabaseHelper.TABLE_KV, null, values) ?: -1L
+  }
+
+  fun deleteKv(key: String): Boolean {
+    val rowsAffected = database?.delete(DatabaseHelper.TABLE_KV, DatabaseHelper.COL_KEY + " = ?", arrayOf(key)) ?: -1
+    return rowsAffected > 0
+  }
+
+  fun updateKv(kv: KvDo): Boolean {
+    val values = ContentValues()
+    values.put(DatabaseHelper.COL_VALUE, kv.value)
+    values.put(DatabaseHelper.COL_TYPE, kv.type)
+    values.put(DatabaseHelper.COL_DESC, kv.desc)
+    values.put(DatabaseHelper.COL_ENABLE, if (kv.enable) 1 else 0)
+    val rowsAffected = database?.update(DatabaseHelper.TABLE_KV, values, DatabaseHelper.COL_KEY + " = ?", arrayOf(kv.key)) ?: -1
+    return rowsAffected > 0
+  }
+
+  fun getKv(key: String): KvDo? {
+    val cursor = database?.query(DatabaseHelper.TABLE_KV, null, DatabaseHelper.COL_KEY + " = ?", arrayOf(key), null, null, null)
+    if (cursor != null && cursor.moveToFirst()) {
+      val kv = KvDo(
+        cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.COL_KEY)),
+        cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.COL_VALUE)),
+        cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.COL_TYPE)),
+        cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.COL_DESC)),
+        cursor.getInt(cursor.getColumnIndexOrThrow(DatabaseHelper.COL_ENABLE)) == 1
+      )
+      cursor.close()
+      return kv
+    }
+    return null
+  }
+
+  fun deleteAllKv() {
+    database?.delete(DatabaseHelper.TABLE_KV, null, null)
+  }
+
+  fun addAllKv(kvList: List<KvDo>) {
+    kvList.forEach {
+      addKv(it)
     }
   }
 }

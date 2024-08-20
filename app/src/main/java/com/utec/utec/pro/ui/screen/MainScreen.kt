@@ -56,5 +56,11 @@ fun MainScreen(viewModel: MainViewModel, navController: NavHostController, openF
     }) {
       Text(text = "AP 配置")
     }
+    Spacer(modifier = Modifier.height(10.dp))
+    Button(modifier = Modifier.fillMaxWidth(), onClick = {
+      navController.navigate("kvScreen")
+    }) {
+      Text(text = "KV 配置")
+    }
   }
 }
