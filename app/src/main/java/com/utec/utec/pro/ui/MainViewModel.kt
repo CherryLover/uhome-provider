@@ -8,11 +8,13 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.gson.Gson
 import com.utec.utec.pro.arch.UiState
+import com.utec.utec.pro.db.DatabaseHelper
 import com.utec.utec.pro.db.DatabaseManager
 import com.utec.utec.pro.db.bean.ApDo
 import com.utec.utec.pro.db.bean.KvDo
 import com.utec.utec.pro.db.bean.UserDo
 import com.utec.utec.pro.tool.FileUtil
+import com.utec.utec.pro.tool.NetRepo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -53,12 +55,22 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
   private val _kvListState = MutableStateFlow(UiState(isLoading = true, emptyList<KvDo>()))
   val kvListState: StateFlow<UiState<List<KvDo>>> = _kvListState.asStateFlow()
 
+  private val _kvFetchListState = MutableStateFlow(UiState(isLoading = true, emptyList<KvDo>()))
+  val kvFetchListState: StateFlow<UiState<List<KvDo>>> = _kvFetchListState.asStateFlow()
+
+  private val remoteKvList = mutableListOf<KvDo>()
+
   fun fetchData() {
     Log.d(TAG, "timezone ${TimeZone.getDefault().id}")
 
     fetchAllUser()
     fetchAllAp()
 //    fetchAllKv()
+
+    viewModelScope.launch {
+      remoteKvList.clear()
+      remoteKvList.addAll(NetRepo.fetchRemoteKvList())
+    }
   }
 
   private fun fetchAllUser() {
@@ -278,6 +290,34 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
       } catch (e: Exception) {
         e.printStackTrace()
       }
+    }
+  }
+
+  private val DELAY_FETCH_LIST by lazy {
+    val list = mutableListOf<KvDo>()
+    repeat(5) {
+      list.add(KvDo("key$it", "value$it", DatabaseHelper.KV_TYPE_STRING, "desc$it", true))
+    }
+    list
+  }
+
+  fun fetchRemoteAllKv() {
+    viewModelScope.launch {
+      val localKv = db.listKv()
+      val diffList = remoteKvList.filter { remote-> localKv.none { local-> local.key == remote.key } }
+      _kvFetchListState.value = UiState(isLoading = false, data = diffList)
+    }
+  }
+
+  fun useRemoteKv(it: KvDo) {
+    viewModelScope.launch {
+      Log.d(TAG, "use remote kv ${it.key}")
+      val idx = remoteKvList.indexOfFirst { remote-> remote.key == it.key }
+      if (idx >= 0) {
+        remoteKvList.removeAt(idx)
+        addKv(it)
+      }
+      _kvFetchListState.value = UiState(isLoading = false, data = remoteKvList)
     }
   }
 

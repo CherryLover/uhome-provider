@@ -40,9 +40,12 @@ fun KvScreen(viewModel: MainViewModel, navController: NavHostController) {
       {
         viewModel.deleteKv(it.key)
         viewModel.fetchAllKv()
+      },
+      {
+        navController.popBackStack()
+      }, {
+        navController.navigate("kvScreen_fetch")
       }
-    ) {
-      navController.popBackStack()
-    }
+    )
   }
 }

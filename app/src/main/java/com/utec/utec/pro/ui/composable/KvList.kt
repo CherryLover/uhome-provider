@@ -49,7 +49,8 @@ fun KvPage(
   onSaveClick: (KvDo) -> Unit,
   onUpdateClick: (KvDo) -> Unit,
   onDeleteClick: (KvDo) -> Unit,
-  onBackClick: () -> Unit
+  onBackClick: () -> Unit,
+  onFetchClick:()-> Unit
 ) {
   Column(modifier) {
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -135,6 +136,16 @@ fun KvPage(
       )
       Spacer(modifier = Modifier.height(20.dp))
       Row {
+        Button(
+          onClick = {
+            onFetchClick()
+            inputKey = ""
+            inputValue = ""
+            inputDesc = ""
+          }, enabled = true
+        ) {
+          Text(text = "获取")
+        }
         Spacer(modifier = Modifier.weight(1f))
         Button(
           onClick = {
@@ -181,7 +192,7 @@ fun KvCard(kv: KvDo,
       verticalAlignment = Alignment.CenterVertically) {
       Column(Modifier.weight(1f)) {
         Text(
-          text = kv.key, Modifier.padding(10.dp), textAlign = TextAlign.Center, fontSize = 20.sp
+          text = kv.key, Modifier.padding(10.dp), textAlign = TextAlign.Start, fontSize = 20.sp
         )
         Text(
           text = kv.desc, Modifier.padding(start = 10.dp)
@@ -239,7 +250,9 @@ private fun KvPagePreview() {
 
   }, onDeleteClick = {
 
-  }) {
+  }, onBackClick = {
 
-  }
+  }, onFetchClick = {
+
+  })
 }
