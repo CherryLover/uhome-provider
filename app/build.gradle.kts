@@ -38,12 +38,12 @@ fun dateTime(): String {
 
 android {
   namespace = "com.utec.utec.pro"
-  compileSdk = 34
+  compileSdk = 35
 
   defaultConfig {
     applicationId = "com.utec.utec.pro"
     minSdk = 27
-    targetSdk = 34
+    targetSdk = 35
     versionCode = 5
     versionName = "1.4"
 
