@@ -5,6 +5,9 @@ import java.time.format.DateTimeFormatter
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.jetbrains.kotlin.android)
+  kotlin("plugin.serialization")
+  // Add the Google services Gradle plugin
+  id("com.google.gms.google-services")
 }
 
 fun String.runCommand(): String {
@@ -129,4 +132,21 @@ dependencies {
   androidTestImplementation("androidx.navigation:navigation-testing:$nav_version")
   // Jetpack Compose Integration
   implementation("androidx.navigation:navigation-compose:$nav_version")
+
+  // Ktor Client
+  val ktor_version = "2.3.7"
+  implementation("io.ktor:ktor-client-android:$ktor_version")
+  implementation("io.ktor:ktor-client-content-negotiation:$ktor_version")
+  implementation("io.ktor:ktor-serialization-kotlinx-json:$ktor_version")
+  implementation("io.ktor:ktor-client-logging:$ktor_version")
+
+  // Kotlin Serialization
+  implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.2")
+
+  // Import the Firebase BoM
+  implementation(platform("com.google.firebase:firebase-bom:34.7.0"))
+  // When using the BoM, don't specify versions in Firebase dependencies
+  implementation("com.google.firebase:firebase-messaging-ktx:24.1.0")
+  // Add the dependencies for any other desired Firebase products
+  // https://firebase.google.com/docs/android/setup#available-libraries
 }

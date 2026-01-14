@@ -1,17 +1,22 @@
 package com.utec.utec.pro.ui
 
 import android.app.Application
+import android.app.DownloadManager
+import android.content.Context
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.google.gson.Gson
 import com.utec.utec.pro.arch.UiState
 import com.utec.utec.pro.db.DatabaseHelper
 import com.utec.utec.pro.db.DatabaseManager
 import com.utec.utec.pro.db.bean.ApDo
+import com.utec.utec.pro.db.bean.BuildDetailDo
+import com.utec.utec.pro.db.bean.BuildsData
 import com.utec.utec.pro.db.bean.KvDo
+import com.utec.utec.pro.db.bean.ProjectDo
 import com.utec.utec.pro.db.bean.UserDo
 import com.utec.utec.pro.tool.FileUtil
 import com.utec.utec.pro.tool.NetRepo
@@ -22,6 +27,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import java.util.TimeZone
 
 
@@ -34,6 +42,12 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
   companion object {
     private const val TAG = "MainViewModel"
   }
+
+  @Serializable
+  private data class Config(
+    val user: List<UserDo>,
+    val ap: List<ApDo>
+  )
 
   private val db by lazy { DatabaseManager(app.applicationContext) }
 
@@ -198,10 +212,11 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
 
   fun exportConfig() {
     viewModelScope.launch {
-      val configMap = mutableMapOf<String, Any>()
-      configMap.put("user", db.getAllUser())
-      configMap.put("ap", db.getAllAp())
-      val jsonString = Gson().toJson(configMap)
+      val config = Config(
+        user = db.getAllUser(),
+        ap = db.getAllAp()
+      )
+      val jsonString = Json.encodeToString(config)
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
         FileUtil.writeJsonToDownload(app.applicationContext, "uhome_runtime.json", jsonString)
         _exportState.value = UiState(isLoading = false, 1)
@@ -213,40 +228,30 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
 
   fun importConfig(uri: Uri) {
     val jsonString = FileUtil.readTextByUri(app.applicationContext, uri)
-    Log.d(TAG, "read json result $jsonString");
+    Log.d(TAG, "read json result $jsonString")
     if (jsonString.isEmpty()) {
       return
     }
-    val configMap = Gson().fromJson(jsonString, Map::class.java)
-    val userListOrigin = configMap["user"] as? List<Map<String, Any>> ?:return
-    val apListOrigin = configMap["ap"] as? List<Map<String, Any>> ?:return
-    val userList = userListOrigin.map {
-      UserDo(
-        name = it["name"] as String,
-        pwd = it["pwd"] as String,
-        current = (it["current"] as Double).toInt()
-      )
-    }
-    val apList = apListOrigin.map {
-      ApDo(
-        ssid = it["ssid"] as String,
-        pwd = it["pwd"] as String,
-        current = (it["current"] as Double).toInt()
-      )
-    }
-    viewModelScope.launch {
-      try {
-        db.deleteAllUser()
-        db.deleteAllAp()
-        db.addAllUser(userList)
-        db.addAllAp(apList)
-        fetchAllUser()
-        fetchAllAp()
-      } catch (e: Exception) {
-        e.printStackTrace()
-        _userState.value = UiState(isLoading = false, data = _userState.value.data)
-        _apState.value = UiState(isLoading = false, data = _apState.value.data)
+
+    try {
+      val config = Json.decodeFromString<Config>(jsonString)
+      viewModelScope.launch {
+        try {
+          db.deleteAllUser()
+          db.deleteAllAp()
+          db.addAllUser(config.user)
+          db.addAllAp(config.ap)
+          fetchAllUser()
+          fetchAllAp()
+        } catch (e: Exception) {
+          e.printStackTrace()
+          _userState.value = UiState(isLoading = false, data = _userState.value.data)
+          _apState.value = UiState(isLoading = false, data = _apState.value.data)
+        }
       }
+    } catch (e: Exception) {
+      e.printStackTrace()
+      Log.e(TAG, "Failed to parse config JSON", e)
     }
   }
 
@@ -321,5 +326,141 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
     }
   }
 
+  // ===== 构建监控相关 =====
+
+  // 项目列表状态
+  private val _projectsState = MutableStateFlow(UiState(isLoading = true, emptyList<ProjectDo>()))
+  val projectsState: StateFlow<UiState<List<ProjectDo>>> = _projectsState.asStateFlow()
+
+  // 构建列表状态
+  private val _buildsState = MutableStateFlow(
+    UiState(isLoading = true, BuildsData(builds = emptyList(), total = 0, offset = 0))
+  )
+  val buildsState: StateFlow<UiState<BuildsData>> = _buildsState.asStateFlow()
+
+  // 构建详情状态
+  private val _buildDetailState = MutableStateFlow<UiState<BuildDetailDo?>>(UiState(isLoading = true, null))
+  val buildDetailState: StateFlow<UiState<BuildDetailDo?>> = _buildDetailState.asStateFlow()
+
+  /**
+   * 获取项目列表
+   */
+  fun fetchProjects() {
+    viewModelScope.launch {
+      _projectsState.value = UiState(isLoading = true, _projectsState.value.data)
+      try {
+        val response = NetRepo.fetchProjects()
+        if (response.success) {
+          _projectsState.value = UiState(isLoading = false, response.data)
+        } else {
+          _projectsState.value = UiState(isLoading = false, emptyList())
+        }
+      } catch (e: Exception) {
+        e.printStackTrace()
+        _projectsState.value = UiState(isLoading = false, emptyList())
+      }
+    }
+  }
+
+  /**
+   * 获取构建列表（支持分页和筛选）
+   * @param jobName 项目名称（可选）
+   * @param limit 每页条数
+   * @param offset 偏移量
+   */
+  fun fetchBuilds(jobName: String? = null, limit: Int = 20, offset: Int = 0) {
+    viewModelScope.launch {
+      _buildsState.value = UiState(isLoading = true, _buildsState.value.data)
+      try {
+        val response = NetRepo.fetchBuilds(jobName, limit, offset)
+        if (response.success) {
+          _buildsState.value = UiState(isLoading = false, response.data)
+        } else {
+          _buildsState.value = UiState(isLoading = false, BuildsData(emptyList(), 0, limit, offset))
+        }
+      } catch (e: Exception) {
+        e.printStackTrace()
+        _buildsState.value = UiState(isLoading = false, BuildsData(emptyList(), 0, limit, offset))
+      }
+    }
+  }
+
+  /**
+   * 加载更多构建（分页）
+   * @param jobName 项目名称（可选）
+   * @param limit 每页条数
+   */
+  fun loadMoreBuilds(jobName: String? = null, limit: Int = 20) {
+    viewModelScope.launch {
+      val currentData = _buildsState.value.data
+      val newOffset = currentData.offset + currentData.builds.size
+
+      // 检查是否还有更多数据
+      if (newOffset >= currentData.total) return@launch
+
+      try {
+        val response = NetRepo.fetchBuilds(jobName, limit, newOffset)
+        if (response.success) {
+          // 合并新旧数据
+          val mergedBuilds = currentData.builds + response.data.builds
+          _buildsState.value = UiState(
+            isLoading = false,
+            BuildsData(mergedBuilds, response.data.total, limit, newOffset)
+          )
+        }
+      } catch (e: Exception) {
+        e.printStackTrace()
+      }
+    }
+  }
+
+  /**
+   * 获取构建详情
+   * @param recordId 构建记录 ID
+   */
+  fun fetchBuildDetail(recordId: String) {
+    viewModelScope.launch {
+      _buildDetailState.value = UiState(isLoading = true, null)
+      try {
+        val response = NetRepo.fetchBuildDetail(recordId)
+        if (response.success && response.data != null) {
+          _buildDetailState.value = UiState(isLoading = false, response.data)
+        } else {
+          _buildDetailState.value = UiState(isLoading = false, null)
+        }
+      } catch (e: Exception) {
+        e.printStackTrace()
+        _buildDetailState.value = UiState(isLoading = false, null)
+      }
+    }
+  }
+
+  /**
+   * 下载 APK（使用 Android DownloadManager）
+   * @param downloadUrl 下载地址
+   * @param versionName 版本名称
+   * @param jobName 项目名称
+   */
+  fun downloadApk(downloadUrl: String, versionName: String, jobName: String) {
+    viewModelScope.launch {
+      try {
+        val request = DownloadManager.Request(Uri.parse(downloadUrl))
+          .setTitle("正在下载 APK")
+          .setDescription("$jobName v$versionName")
+          .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+          .setDestinationInExternalPublicDir(
+            Environment.DIRECTORY_DOWNLOADS,
+            "$jobName-$versionName.apk"
+          )
+
+        val downloadManager = app.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        downloadManager.enqueue(request)
+        Log.d(TAG, "APK download started: $jobName-$versionName.apk")
+      } catch (e: Exception) {
+        e.printStackTrace()
+        Log.e(TAG, "Failed to start APK download", e)
+      }
+    }
+  }
 
 }

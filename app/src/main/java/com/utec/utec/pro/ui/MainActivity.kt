@@ -20,16 +20,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.utec.utec.pro.db.bean.ApDo
 import com.utec.utec.pro.ui.composable.KvPage
 import com.utec.utec.pro.ui.composable.UserApList
 import com.utec.utec.pro.ui.screen.ApScreen
+import com.utec.utec.pro.ui.screen.BuildDetailScreen
+import com.utec.utec.pro.ui.screen.BuildListScreen
 import com.utec.utec.pro.ui.screen.KvFetchScreen
 import com.utec.utec.pro.ui.screen.KvScreen
 import com.utec.utec.pro.ui.screen.MainScreen
+import com.utec.utec.pro.ui.screen.ProjectListScreen
 import com.utec.utec.pro.ui.screen.UserScreen
 import com.utec.utec.pro.ui.theme.UhomeProviderTheme
 
@@ -115,6 +120,23 @@ fun ComposeNavigation(viewModel: MainViewModel, openFilePicker: () -> Unit) {
     }
     composable("kvScreen_fetch") {
       KvFetchScreen(viewModel, navController)
+    }
+    composable("projectList") {
+      ProjectListScreen(viewModel, navController)
+    }
+    composable(
+      route = "buildList/{jobName}",
+      arguments = listOf(navArgument("jobName") { type = NavType.StringType })
+    ) { backStackEntry ->
+      val jobName = backStackEntry.arguments?.getString("jobName") ?: ""
+      BuildListScreen(viewModel, navController, jobName)
+    }
+    composable(
+      route = "buildDetail/{recordId}",
+      arguments = listOf(navArgument("recordId") { type = NavType.StringType })
+    ) { backStackEntry ->
+      val recordId = backStackEntry.arguments?.getString("recordId") ?: ""
+      BuildDetailScreen(viewModel, navController, recordId)
     }
   }
 }
