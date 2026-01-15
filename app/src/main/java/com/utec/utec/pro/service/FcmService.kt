@@ -6,12 +6,17 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.provider.Settings
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import com.utec.utec.pro.R
+import com.utec.utec.pro.tool.NetRepo
 import com.utec.utec.pro.ui.MainActivity
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 /**
  * Firebase Cloud Messaging 服务
@@ -34,35 +39,45 @@ class FcmService : FirebaseMessagingService() {
    * 接收到推送消息时调用
    */
   override fun onMessageReceived(remoteMessage: RemoteMessage) {
-    Log.d(TAG, "From: ${remoteMessage.from}")
+    Log.d(TAG, "📨 收到推送消息，来源: ${remoteMessage.from}")
 
     // 检查消息是否包含 data payload
     if (remoteMessage.data.isNotEmpty()) {
-      Log.d(TAG, "Message data payload: ${remoteMessage.data}")
+      Log.d(TAG, "📦 Data payload: ${remoteMessage.data}")
       handleDataMessage(remoteMessage.data)
     }
 
-    // 检查消息是否包含 notification payload
+    // 记录 notification payload（仅用于调试，不再手动处理）
     remoteMessage.notification?.let {
-      Log.d(TAG, "Message Notification Body: ${it.body}")
-      // 如果只有 notification payload，也显示通知
-      showNotification(
-        title = it.title ?: "构建通知",
-        message = it.body ?: "",
-        recordId = null
-      )
+      Log.d(TAG, "🔔 Notification payload: ${it.title} - ${it.body}")
+      Log.d(TAG, "ℹ️ 注意：notification payload 会由 Firebase SDK 自动显示，我们只处理 data payload")
     }
   }
 
   /**
    * FCM Token 更新时调用
-   * 可以将 Token 上报到后端服务器
+   * 将 Token 上报到后端服务器
    */
   override fun onNewToken(token: String) {
     Log.d(TAG, "Refreshed FCM token: $token")
 
-    // 这里可以将 token 发送到你的服务器
-    // sendTokenToServer(token)
+    // 获取 Android ID
+    val deviceId = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID)
+    Log.d(TAG, "Device ID (Android ID): $deviceId")
+
+    // 在协程中上报到服务器
+    CoroutineScope(Dispatchers.IO).launch {
+      try {
+        val response = NetRepo.registerDevice(token, deviceId)
+        if (response.success) {
+          Log.d(TAG, "设备注册成功: ${response.message}")
+        } else {
+          Log.e(TAG, "设备注册失败: ${response.message}")
+        }
+      } catch (e: Exception) {
+        Log.e(TAG, "设备注册异常", e)
+      }
+    }
   }
 
   /**
@@ -70,18 +85,22 @@ class FcmService : FirebaseMessagingService() {
    */
   private fun handleDataMessage(data: Map<String, String>) {
     // 解析推送消息数据
-    val type = data["type"]
+    val type = data["type"] ?: ""
     val jobName = data["job_name"] ?: "Unknown"
     val buildNumber = data["build_number"] ?: ""
     val versionName = data["version_name"] ?: ""
-    val buildStatus = data["build_status"] ?: "UNKNOWN"
+    val buildType = data["build_type"] ?: ""
     val recordId = data["record_id"]
 
-    Log.d(TAG, "Build notification - Job: $jobName, Build: #$buildNumber, Status: $buildStatus")
+    // 根据 type 判断构建状态
+    val isSuccess = type == "build_success"
+    val statusText = if (isSuccess) "成功" else "失败"
+
+    Log.d(TAG, "📦 构建通知 - 项目: $jobName, 构建号: #$buildNumber, 版本: $versionName, 状态: $statusText")
 
     // 构建通知标题和内容
-    val title = "【$jobName】构建${if (buildStatus == "SUCCESS") "成功" else "失败"}"
-    val message = "v$versionName #$buildNumber"
+    val title = "【$jobName】构建$statusText"
+    val message = "v$versionName ($buildType) #$buildNumber"
 
     // 显示通知
     showNotification(title, message, recordId)

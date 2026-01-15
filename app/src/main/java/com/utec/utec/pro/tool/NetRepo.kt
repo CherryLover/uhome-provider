@@ -3,6 +3,8 @@ package com.utec.utec.pro.tool
 import com.utec.utec.pro.db.bean.BuildDetailResponse
 import com.utec.utec.pro.db.bean.BuildsData
 import com.utec.utec.pro.db.bean.BuildsResponse
+import com.utec.utec.pro.db.bean.DeviceRegisterRequest
+import com.utec.utec.pro.db.bean.DeviceRegisterResponse
 import com.utec.utec.pro.db.bean.KvDo
 import com.utec.utec.pro.db.bean.ProjectsResponse
 import io.ktor.client.*
@@ -12,6 +14,7 @@ import io.ktor.client.plugins.*
 import io.ktor.client.plugins.contentnegotiation.*
 import io.ktor.client.plugins.logging.*
 import io.ktor.client.request.*
+import io.ktor.http.*
 import io.ktor.serialization.kotlinx.json.*
 import kotlinx.serialization.json.Json
 
@@ -100,6 +103,47 @@ object NetRepo {
     } catch (e: Exception) {
       e.printStackTrace()
       BuildDetailResponse(success = false, data = null)
+    }
+  }
+
+  /**
+   * 注册设备以接收 Firebase 推送通知
+   * @param fcmToken Firebase Cloud Messaging Token
+   * @param deviceId 设备唯一标识符（Android ID）
+   */
+  suspend fun registerDevice(fcmToken: String, deviceId: String): DeviceRegisterResponse {
+    return try {
+      val request = DeviceRegisterRequest(fcm_token = fcmToken, device_id = deviceId)
+      android.util.Log.d("NetRepo", "📱 注册设备 - deviceId: $deviceId")
+      android.util.Log.d("NetRepo", "🔑 FCM Token: ${fcmToken.take(30)}...")
+
+      val httpResponse = client.post("$BASE_URL/api/notifications/devices/register") {
+        contentType(ContentType.Application.Json)
+        setBody(request)
+      }
+
+      // 检查 HTTP 状态码
+      val statusCode = httpResponse.status.value
+      android.util.Log.d("NetRepo", "📡 服务器响应状态: $statusCode")
+
+      when (statusCode) {
+        200 -> {
+          val response: DeviceRegisterResponse = httpResponse.body()
+          android.util.Log.d("NetRepo", "✅ 设备注册成功 - ${response.message}")
+          response
+        }
+        404 -> {
+          android.util.Log.w("NetRepo", "⚠️ 服务器接口尚未部署 (404)，等待后端更新")
+          DeviceRegisterResponse(success = false, message = "服务器接口未部署")
+        }
+        else -> {
+          android.util.Log.w("NetRepo", "⚠️ 服务器返回非预期状态码: $statusCode")
+          DeviceRegisterResponse(success = false, message = "服务器错误: $statusCode")
+        }
+      }
+    } catch (e: Exception) {
+      android.util.Log.e("NetRepo", "❌ 设备注册异常: ${e.message}")
+      DeviceRegisterResponse(success = false, message = "注册失败: ${e.message}")
     }
   }
 }

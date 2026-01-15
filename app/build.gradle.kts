@@ -149,4 +149,7 @@ dependencies {
   implementation("com.google.firebase:firebase-messaging-ktx:24.1.0")
   // Add the dependencies for any other desired Firebase products
   // https://firebase.google.com/docs/android/setup#available-libraries
+
+  // Kotlin Coroutines Play Services (用于 Firebase Task 转 Coroutine)
+  implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.7.3")
 }
