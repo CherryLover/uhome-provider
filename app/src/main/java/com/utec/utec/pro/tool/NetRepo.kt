@@ -5,6 +5,7 @@ import com.utec.utec.pro.db.bean.BuildsData
 import com.utec.utec.pro.db.bean.BuildsResponse
 import com.utec.utec.pro.db.bean.DeviceRegisterRequest
 import com.utec.utec.pro.db.bean.DeviceRegisterResponse
+import com.utec.utec.pro.db.bean.KvConfigResponse
 import com.utec.utec.pro.db.bean.KvDo
 import com.utec.utec.pro.db.bean.ProjectsResponse
 import io.ktor.client.*
@@ -46,10 +47,17 @@ object NetRepo {
     }
   }
 
+  /**
+   * 获取远程 KV 配置列表
+   * 从服务器获取所有可用的配置项
+   */
   suspend fun fetchRemoteKvList(): List<KvDo> {
     return try {
-      client.get("https://py-service.flyooo.uk/uhome_provider/config").body()
+      val response: KvConfigResponse = client.get("$BASE_URL/uhome_provider/config").body()
+      android.util.Log.d("NetRepo", "✅ 获取远程 KV 配置成功，共 ${response.data.size} 项")
+      response.data
     } catch (e: Exception) {
+      android.util.Log.e("NetRepo", "❌ 获取远程 KV 配置失败: ${e.message}")
       e.printStackTrace()
       emptyList()
     }

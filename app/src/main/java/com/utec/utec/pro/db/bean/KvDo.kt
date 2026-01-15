@@ -15,3 +15,11 @@ data class KvDo(
   val desc: String = "",
   var enable: Boolean = true
 )
+
+/**
+ * 远程 KV 配置响应包装类
+ */
+@Serializable
+data class KvConfigResponse(
+  val data: List<KvDo> = emptyList()
+)
