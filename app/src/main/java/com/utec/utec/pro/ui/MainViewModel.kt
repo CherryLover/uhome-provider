@@ -3,12 +3,16 @@ package com.utec.utec.pro.ui
 import android.app.Application
 import android.app.DownloadManager
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.util.Log
+import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import java.io.File
 import com.utec.utec.pro.arch.UiState
 import com.utec.utec.pro.db.DatabaseHelper
 import com.utec.utec.pro.db.DatabaseManager
@@ -32,6 +36,22 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.util.TimeZone
 
+/**
+ * 安装选项（密封类）
+ */
+sealed class InstallOption {
+  data class NotInstalled(val newVersion: Long) : InstallOption()
+  data class NeedUpgrade(
+    val currentVersion: Long,
+    val newVersion: Long,
+    val uninstallFirst: Boolean = false
+  ) : InstallOption()
+  data class NeedDowngrade(
+    val currentVersion: Long,
+    val newVersion: Long
+  ) : InstallOption()
+  data class SameVersion(val currentVersion: Long) : InstallOption()
+}
 
 /**
  * @description
@@ -342,6 +362,14 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
   private val _buildDetailState = MutableStateFlow<UiState<BuildDetailDo?>>(UiState(isLoading = true, null))
   val buildDetailState: StateFlow<UiState<BuildDetailDo?>> = _buildDetailState.asStateFlow()
 
+  // 安装检查状态
+  private val _installCheckState = MutableStateFlow<UiState<InstallOption?>>(UiState(isLoading = false, null))
+  val installCheckState: StateFlow<UiState<InstallOption?>> = _installCheckState.asStateFlow()
+
+  // 下载进度状态 (0-100, -1 表示未开始)
+  private val _downloadProgress = MutableStateFlow(-1)
+  val downloadProgress: StateFlow<Int> = _downloadProgress.asStateFlow()
+
   /**
    * 获取项目列表
    */
@@ -460,6 +488,228 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
         e.printStackTrace()
         Log.e(TAG, "Failed to start APK download", e)
       }
+    }
+  }
+
+  /**
+   * 检查应用安装状态
+   * @param packageName 包名
+   * @param newVersionCode 新版本号
+   * @param onResult 检查完成回调
+   */
+  fun checkAppInstallStatus(
+    packageName: String,
+    newVersionCode: Long,
+    onResult: () -> Unit
+  ) {
+    viewModelScope.launch {
+      try {
+        val packageManager = app.packageManager
+        val packageInfo = try {
+          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            packageManager.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
+          } else {
+            @Suppress("DEPRECATION")
+            packageManager.getPackageInfo(packageName, 0)
+          }
+        } catch (e: PackageManager.NameNotFoundException) {
+          null
+        }
+
+        val installOption = if (packageInfo == null) {
+          // 未安装
+          Log.d(TAG, "📱 应用未安装: $packageName")
+          InstallOption.NotInstalled(newVersionCode)
+        } else {
+          val currentVersionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            packageInfo.longVersionCode
+          } else {
+            @Suppress("DEPRECATION")
+            packageInfo.versionCode.toLong()
+          }
+
+          Log.d(TAG, "📱 应用已安装: $packageName, 当前版本: $currentVersionCode, 新版本: $newVersionCode")
+
+          when {
+            newVersionCode > currentVersionCode -> {
+              // 需要升级
+              InstallOption.NeedUpgrade(currentVersionCode, newVersionCode)
+            }
+            newVersionCode < currentVersionCode -> {
+              // 需要降级
+              InstallOption.NeedDowngrade(currentVersionCode, newVersionCode)
+            }
+            else -> {
+              // 版本相同
+              InstallOption.SameVersion(currentVersionCode)
+            }
+          }
+        }
+
+        _installCheckState.value = UiState(isLoading = false, installOption)
+        onResult()
+      } catch (e: Exception) {
+        Log.e(TAG, "检查安装状态失败", e)
+        _installCheckState.value = UiState(isLoading = false, null)
+      }
+    }
+  }
+
+  /**
+   * 下载并安装 APK
+   * @param downloadUrl 下载链接
+   * @param versionName 版本名称
+   * @param jobName 项目名称
+   * @param packageName 包名
+   * @param installOption 安装选项
+   */
+  fun downloadAndInstallApk(
+    downloadUrl: String,
+    versionName: String,
+    jobName: String,
+    packageName: String,
+    installOption: InstallOption
+  ) {
+    viewModelScope.launch {
+      try {
+        // 判断是否需要先卸载
+        val needUninstall = when (installOption) {
+          is InstallOption.NeedUpgrade -> installOption.uninstallFirst
+          is InstallOption.NeedDowngrade -> true
+          is InstallOption.SameVersion -> true
+          else -> false
+        }
+
+        if (needUninstall) {
+          Log.d(TAG, "📱 开始卸载应用: $packageName")
+          uninstallApp(packageName)
+          // 等待卸载操作完成（用户操作）
+          delay(1000)
+        }
+
+        // 重置下载进度
+        _downloadProgress.value = 0
+
+        // 开始下载
+        Log.d(TAG, "📥 开始下载 APK: $jobName-$versionName.apk")
+        val fileName = "$jobName-$versionName.apk"
+        val request = DownloadManager.Request(Uri.parse(downloadUrl))
+          .setTitle("正在下载 APK")
+          .setDescription("$jobName v$versionName")
+          .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+          .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
+
+        val downloadManager = app.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        val downloadId = downloadManager.enqueue(request)
+
+        // 监听下载完成
+        monitorDownload(downloadId, fileName)
+      } catch (e: Exception) {
+        Log.e(TAG, "下载安装失败", e)
+        _downloadProgress.value = -1 // 重置进度
+      }
+    }
+  }
+
+  /**
+   * 卸载应用
+   */
+  private fun uninstallApp(packageName: String) {
+    try {
+      val intent = Intent(Intent.ACTION_DELETE).apply {
+        data = Uri.parse("package:$packageName")
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      }
+      app.startActivity(intent)
+    } catch (e: Exception) {
+      Log.e(TAG, "卸载应用失败", e)
+    }
+  }
+
+  /**
+   * 监听下载完成并安装
+   */
+  private fun monitorDownload(downloadId: Long, fileName: String) {
+    viewModelScope.launch {
+      try {
+        val downloadManager = app.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        var downloading = true
+
+        while (downloading) {
+          val cursor = downloadManager.query(DownloadManager.Query().setFilterById(downloadId))
+          if (cursor.moveToFirst()) {
+            val statusIndex = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS)
+            val status = cursor.getInt(statusIndex)
+
+            // 计算下载进度
+            val bytesDownloadedIndex = cursor.getColumnIndex(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
+            val bytesTotalIndex = cursor.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
+            val bytesDownloaded = cursor.getLong(bytesDownloadedIndex)
+            val bytesTotal = cursor.getLong(bytesTotalIndex)
+
+            if (bytesTotal > 0) {
+              val progress = ((bytesDownloaded * 100) / bytesTotal).toInt()
+              _downloadProgress.value = progress
+            }
+
+            when (status) {
+              DownloadManager.STATUS_SUCCESSFUL -> {
+                Log.d(TAG, "✅ 下载完成，准备安装")
+                _downloadProgress.value = 100
+                downloading = false
+                delay(500) // 让用户看到 100% 进度
+                installApk(fileName)
+                _downloadProgress.value = -1 // 重置进度
+              }
+              DownloadManager.STATUS_FAILED -> {
+                Log.e(TAG, "❌ 下载失败")
+                downloading = false
+                _downloadProgress.value = -1 // 重置进度
+              }
+            }
+          }
+          cursor.close()
+          delay(100) // 优化：从 500ms 改为 100ms，进度更新更流畅
+        }
+      } catch (e: Exception) {
+        Log.e(TAG, "监听下载失败", e)
+        _downloadProgress.value = -1 // 重置进度
+      }
+    }
+  }
+
+  /**
+   * 安装 APK
+   */
+  private fun installApk(fileName: String) {
+    try {
+      val file = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), fileName)
+
+      if (!file.exists()) {
+        Log.e(TAG, "❌ APK 文件不存在: ${file.absolutePath}")
+        return
+      }
+
+      Log.d(TAG, "📦 安装 APK: ${file.absolutePath}")
+
+      val intent = Intent(Intent.ACTION_VIEW).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+          addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+          val apkUri = FileProvider.getUriForFile(
+            app,
+            "${app.packageName}.fileprovider",
+            file
+          )
+          setDataAndType(apkUri, "application/vnd.android.package-archive")
+        } else {
+          setDataAndType(Uri.fromFile(file), "application/vnd.android.package-archive")
+        }
+      }
+
+      app.startActivity(intent)
+    } catch (e: Exception) {
+      Log.e(TAG, "安装 APK 失败", e)
     }
   }
 
