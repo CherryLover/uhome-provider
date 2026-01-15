@@ -84,6 +84,8 @@ class FcmService : FirebaseMessagingService() {
    * 处理 data 消息
    */
   private fun handleDataMessage(data: Map<String, String>) {
+    Log.d(TAG, "📦 收到 data 消息，原始数据: $data")
+
     // 解析推送消息数据
     val type = data["type"] ?: ""
     val jobName = data["job_name"] ?: "Unknown"
@@ -91,6 +93,14 @@ class FcmService : FirebaseMessagingService() {
     val versionName = data["version_name"] ?: ""
     val buildType = data["build_type"] ?: ""
     val recordId = data["record_id"]
+
+    Log.d(TAG, "📦 解析后的数据:")
+    Log.d(TAG, "  - type: $type")
+    Log.d(TAG, "  - jobName: $jobName")
+    Log.d(TAG, "  - buildNumber: $buildNumber")
+    Log.d(TAG, "  - versionName: $versionName")
+    Log.d(TAG, "  - buildType: $buildType")
+    Log.d(TAG, "  - recordId: $recordId")
 
     // 根据 type 判断构建状态
     val isSuccess = type == "build_success"
@@ -112,13 +122,20 @@ class FcmService : FirebaseMessagingService() {
   private fun showNotification(title: String, message: String, recordId: String?) {
     val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
+    Log.d(TAG, "📢 准备显示通知: title=$title, message=$message, recordId=$recordId")
+
     // 创建点击通知时的 Intent
+    val currentTime = System.currentTimeMillis()
     val intent = Intent(this, MainActivity::class.java).apply {
       flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
       // 如果有 recordId，可以用于跳转到详情页
       recordId?.let {
         putExtra("record_id", it)
         putExtra("navigate_to_detail", true)
+        putExtra("intent_timestamp", currentTime) // 添加时间戳，确保每次点击都能触发导航
+        Log.d(TAG, "✅ Intent extras 已设置: record_id=$it, navigate_to_detail=true, timestamp=$currentTime")
+      } ?: run {
+        Log.w(TAG, "⚠️ recordId 为 null，不设置导航 extras")
       }
     }
 

@@ -25,8 +25,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
@@ -63,8 +65,8 @@ class MainActivity : ComponentActivity() {
 
   private val viewmodel by viewModels<MainViewModel>()
 
-  // 保存从通知点击传来的 recordId（用于导航到详情页）
-  private var notificationRecordId by mutableStateOf<String?>(null)
+  // 用于触发 Compose 重新检查 Intent 的状态
+  private var intentUpdateTrigger by mutableStateOf(0)
 
   // 通知权限请求
   private val requestPermissionLauncher = registerForActivityResult(
@@ -81,14 +83,22 @@ class MainActivity : ComponentActivity() {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
 
+    // 详细打印 onCreate 收到的 Intent 信息
+    Log.d(TAG, "🚀 onCreate 收到 Intent:")
+    Log.d(TAG, "  - action: ${intent.action}")
+    Log.d(TAG, "  - flags: ${intent.flags}")
+    Log.d(TAG, "  - extras: ${intent.extras?.keySet()?.joinToString()}")
+    intent.extras?.let { bundle ->
+      for (key in bundle.keySet()) {
+        Log.d(TAG, "    $key = ${bundle.get(key)}")
+      }
+    }
+
     // 请求通知权限（Android 13+）
     requestNotificationPermission()
 
     // 注册 Firebase 推送设备
     registerDeviceForPush()
-
-    // 检查是否从通知点击启动
-    handleNotificationIntent(intent)
 
     setContent {
       UhomeProviderTheme {
@@ -112,8 +122,7 @@ class MainActivity : ComponentActivity() {
             }
           }
         }) { _ ->
-          // 将 notificationRecordId 传递给导航组件
-          ComposeNavigation(viewmodel, notificationRecordId) {
+          ComposeNavigation(viewmodel, intentUpdateTrigger) {
             openFilePicker()
           }
         }
@@ -123,9 +132,22 @@ class MainActivity : ComponentActivity() {
 
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
+
+    // 详细打印收到的 Intent 信息
+    Log.d(TAG, "🔔 onNewIntent 收到 Intent:")
+    Log.d(TAG, "  - action: ${intent.action}")
+    Log.d(TAG, "  - flags: ${intent.flags}")
+    Log.d(TAG, "  - extras: ${intent.extras?.keySet()?.joinToString()}")
+    intent.extras?.let { bundle ->
+      for (key in bundle.keySet()) {
+        Log.d(TAG, "    $key = ${bundle.get(key)}")
+      }
+    }
+
     setIntent(intent) // 重要：更新 Activity 的 intent
-    // 处理 Activity 已在运行时收到的新 Intent（从通知点击）
-    handleNotificationIntent(intent)
+    // 触发 Compose 重新检查 Intent（处理前台收到通知点击的情况）
+    intentUpdateTrigger++
+    Log.d(TAG, "🔄 onNewIntent 触发，intentUpdateTrigger: $intentUpdateTrigger")
   }
 
   private fun openFilePicker() {
@@ -148,21 +170,6 @@ class MainActivity : ComponentActivity() {
   override fun onResume() {
     super.onResume()
     viewmodel.fetchData()
-  }
-
-  /**
-   * 处理从通知点击传来的 Intent
-   */
-  private fun handleNotificationIntent(intent: Intent?) {
-    intent?.let {
-      val recordId = it.getStringExtra("record_id")
-      val navigateToDetail = it.getBooleanExtra("navigate_to_detail", false)
-
-      if (navigateToDetail && recordId != null) {
-        Log.d(TAG, "🔔 从通知点击启动，recordId: $recordId")
-        notificationRecordId = recordId
-      }
-    }
   }
 
   /**
@@ -226,19 +233,60 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun ComposeNavigation(
   viewModel: MainViewModel,
-  notificationRecordId: String?,
+  intentUpdateTrigger: Int,
   openFilePicker: () -> Unit
 ) {
   val navController = rememberNavController()
+  val context = LocalContext.current
+  val activity = context as? MainActivity
 
-  // 当 notificationRecordId 变化时，导航到详情页
-  LaunchedEffect(notificationRecordId) {
-    notificationRecordId?.let { recordId ->
-      android.util.Log.d("MainActivity", "🔄 导航到详情页: $recordId")
-      // 导航到详情页
-      navController.navigate("buildDetail/$recordId") {
-        // 保持主页在回退栈中，这样按返回键可以回到主页
-        popUpTo("enter") { inclusive = false }
+  // 用于追踪是否已处理过通知导航（避免重复导航）
+  var handledIntentTimestamp by remember { mutableStateOf(0L) }
+
+  // 检查并处理通知点击导航（监听 intentUpdateTrigger 的变化）
+  LaunchedEffect(intentUpdateTrigger) {
+    activity?.intent?.let { intent ->
+      val recordId = intent.getStringExtra("record_id")
+
+      // Firebase 后台通知处理说明：
+      // - App 在前台：onMessageReceived 被调用，我们手动设置 navigate_to_detail 和 intent_timestamp
+      // - App 在后台/被杀死：Firebase 自动处理通知，只传递 data payload 的键值对（如 record_id）
+      // 因此，我们直接根据 record_id 是否存在来判断是否需要导航
+
+      val navigateToDetail = intent.getBooleanExtra("navigate_to_detail", false)
+      val intentTimestamp = intent.getLongExtra("intent_timestamp", 0L)
+
+      // 如果没有 intent_timestamp（后台通知），使用 recordId 的 hashCode 作为唯一标识
+      val uniqueId = if (intentTimestamp != 0L) intentTimestamp else recordId?.hashCode()?.toLong() ?: 0L
+
+      android.util.Log.d("MainActivity", "🔍 检查通知导航 (trigger=$intentUpdateTrigger):")
+      android.util.Log.d("MainActivity", "  recordId=$recordId")
+      android.util.Log.d("MainActivity", "  navigate_to_detail=$navigateToDetail")
+      android.util.Log.d("MainActivity", "  intent_timestamp=$intentTimestamp")
+      android.util.Log.d("MainActivity", "  uniqueId=$uniqueId")
+      android.util.Log.d("MainActivity", "  handledTimestamp=$handledIntentTimestamp")
+
+      // 只要有 recordId 就导航（不再依赖 navigate_to_detail）
+      if (recordId != null && uniqueId != 0L && uniqueId != handledIntentTimestamp) {
+        android.util.Log.d("MainActivity", "🔔 收到通知导航请求: $recordId, uniqueId: $uniqueId")
+
+        // 等待 NavHost 初始化完成
+        while (navController.currentBackStackEntry == null) {
+          android.util.Log.d("MainActivity", "⏳ 等待 NavHost 初始化...")
+          kotlinx.coroutines.delay(50)
+        }
+
+        android.util.Log.d("MainActivity", "🔄 NavHost 已就绪，开始导航到详情页: $recordId")
+        navController.navigate("buildDetail/$recordId") {
+          popUpTo("enter") { inclusive = false }
+        }
+
+        // 标记为已处理
+        handledIntentTimestamp = uniqueId
+        android.util.Log.d("MainActivity", "✅ 导航完成，已标记 uniqueId: $uniqueId")
+
+        // 清除 Intent extras，避免旋转屏幕等情况重复导航
+        intent.removeExtra("record_id")
       }
     }
   }
