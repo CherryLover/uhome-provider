@@ -66,7 +66,7 @@ fun MainScreen(viewModel: MainViewModel, navController: NavHostController, openF
     Button(modifier = Modifier.fillMaxWidth(), onClick = {
       navController.navigate("projectList")
     }) {
-      Text(text = "构建监控")
+      Text(text = "打包记录")
     }
   }
 }
