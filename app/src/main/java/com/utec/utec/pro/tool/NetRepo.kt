@@ -25,7 +25,7 @@ import kotlinx.serialization.json.Json
  */
 object NetRepo {
 
-  private const val BASE_URL = "http://10.0.25.27:8802"
+  private const val BASE_URL = "http://10.0.80.164:8802"
 
   private val client = HttpClient(Android) {
     install(ContentNegotiation) {
